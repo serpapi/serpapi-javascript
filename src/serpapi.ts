@@ -295,6 +295,7 @@ export async function getJsonBySearchId(
     {
       api_key: key,
       output: "json",
+      requestOptions: parameters.requestOptions,
     },
     timeout,
   );
@@ -336,6 +337,7 @@ export async function getHtmlBySearchId(
     {
       api_key: key,
       output: "html",
+      requestOptions: parameters.requestOptions,
     },
     timeout,
   );
@@ -377,6 +379,7 @@ export async function getMdBySearchId(
     {
       api_key: key,
       output: "md",
+      requestOptions: parameters.requestOptions,
     },
     timeout,
   );
@@ -411,6 +414,7 @@ export async function getAccount(
     ACCOUNT_PATH,
     {
       api_key: key,
+      requestOptions: parameters.requestOptions,
     },
     timeout,
   );

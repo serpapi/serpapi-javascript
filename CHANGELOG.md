@@ -26,6 +26,9 @@ and this project adheres to
 
 ### Fixed
 
+- Pass per-request `requestOptions` in `getAccount`, `getJsonBySearchId`,
+  `getHtmlBySearchId` and `getMdBySearchId`.
+
 ### Removed
 
 - Remove all types for engine parameters and responses. SerpApi's

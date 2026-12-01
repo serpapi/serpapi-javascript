@@ -1015,6 +1015,7 @@ describe(
       assertSpyCallArg(executeStub, 0, 1, {
         api_key: "test_api_key",
         output: "md",
+        requestOptions: undefined,
       });
     });
   },
@@ -1097,3 +1098,65 @@ describe(
     });
   },
 );
+
+describe("per-request requestOptions", () => {
+  const requestOptions = { headers: { "X-Custom-Header": "param-value" } };
+  let executeStub: Stub;
+
+  beforeAll(() => {
+    executeStub = stub(_internals, "execute", () => Promise.resolve("{}"));
+  });
+
+  afterAll(() => {
+    executeStub.restore();
+  });
+
+  it("are passed through by getAccount", async () => {
+    await getAccount({ api_key: "test_api_key", requestOptions });
+    assertSpyCallArg(executeStub, 0, 1, {
+      api_key: "test_api_key",
+      requestOptions,
+    });
+  });
+
+  it("are passed through by getJsonBySearchId", async () => {
+    await getJsonBySearchId("search-id", {
+      api_key: "test_api_key",
+      requestOptions,
+    });
+    assertSpyCallArg(executeStub, 1, 1, {
+      api_key: "test_api_key",
+      output: "json",
+      requestOptions,
+    });
+  });
+
+  it("are passed through by getHtmlBySearchId", async () => {
+    await getHtmlBySearchId("search-id", {
+      api_key: "test_api_key",
+      requestOptions,
+    });
+    assertSpyCallArg(executeStub, 2, 1, {
+      api_key: "test_api_key",
+      output: "html",
+      requestOptions,
+    });
+  });
+
+  it("are passed through by getMdBySearchId", async () => {
+    await getMdBySearchId("search-id", {
+      api_key: "test_api_key",
+      requestOptions,
+    });
+    assertSpyCallArg(executeStub, 3, 1, {
+      api_key: "test_api_key",
+      output: "md",
+      requestOptions,
+    });
+  });
+
+  it("are passed through by getLocations", async () => {
+    await getLocations({ q: "Austin", requestOptions });
+    assertSpyCallArg(executeStub, 4, 1, { q: "Austin", requestOptions });
+  });
+});

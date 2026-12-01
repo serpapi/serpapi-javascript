@@ -79,13 +79,14 @@ export function buildRequestOptions(
 
 export function execute(
   path: string,
-  parameters: qs.ParsedUrlQueryInput,
+  parameters: Record<string, unknown>,
   timeout: number,
 ): Promise<string> {
+  // `requestOptions` is not a query parameter, buildRequestOptions removes it.
   const options = buildRequestOptions(path, {
     ...parameters,
     source: getSource(),
-  });
+  } as qs.ParsedUrlQueryInput);
 
   return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout>;

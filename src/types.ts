@@ -9,16 +9,19 @@ export type BaseResponse = Record<string, any>;
 export type GetBySearchIdParameters = {
   api_key?: string;
   timeout?: number;
+  requestOptions?: http.RequestOptions;
 };
 
 export type AccountApiParameters = {
   api_key?: string;
   timeout?: number;
+  requestOptions?: http.RequestOptions;
 };
 export type LocationsApiParameters = {
   q?: string;
   limit?: number;
   timeout?: number;
+  requestOptions?: http.RequestOptions;
 };
 
 export type ExtractApiParameters = EngineParameters & {
