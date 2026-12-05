@@ -10,12 +10,15 @@ import Dotenv from "dotenv";
 import process from "process";
 import {
   config,
+  extract,
   getAccount,
   getHtml,
   getHtmlBySearchId,
   getJson,
   getJsonBySearchId,
   getLocations,
+  getMd,
+  getMdBySearchId,
 } from "serpapi";
 
 Dotenv.config();
@@ -93,6 +96,12 @@ let searchId;
 }
 
 {
+  console.log("getMd");
+  const markdown = await getMd(Object.assign({ engine: "google" }, params));
+  if (!markdown.startsWith("---")) throw new Error("Incorrect Markdown");
+}
+
+{
   console.log("getJsonBySearchId");
   config.api_key = apiKey;
   const json = await getJsonBySearchId(searchId);
@@ -112,6 +121,28 @@ let searchId;
   getHtmlBySearchId(searchId, {}, (html) => {
     if (html.length < 1000) throw new Error("Incorrect HTML");
   });
+}
+
+{
+  console.log("getMdBySearchId");
+  config.api_key = apiKey;
+  const markdown = await getMdBySearchId(searchId);
+  if (!markdown.startsWith("---")) throw new Error("Incorrect Markdown");
+}
+
+{
+  console.log("extract");
+  let callbackJson;
+  const json = await extract(
+    { url: "https://example.com/", api_key: apiKey },
+    (result) => {
+      callbackJson = result;
+    },
+  );
+  if (!json["page_information"]) throw new Error("No page information");
+  if (callbackJson !== json) {
+    throw new Error("Callback result does not match returned result");
+  }
 }
 
 {

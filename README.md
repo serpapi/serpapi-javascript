@@ -1,14 +1,13 @@
 # SerpApi for JavaScript/TypeScript
 
 [![npm version](https://img.shields.io/npm/v/serpapi)](https://www.npmjs.com/package/serpapi)
-[![Deno version](https://deno.land/badge/serpapi/version)](https://deno.land/x/serpapi)
 [![Build status](https://github.com/serpapi/serpapi-javascript/workflows/Build/badge.svg?branch=master)](https://github.com/serpapi/serpapi-javascript/actions/workflows/build.yml)
 [![License](https://img.shields.io/github/license/serpapi/serpapi-javascript)](https://github.com/serpapi/serpapi-javascript/blob/master/LICENSE)
 [![SerpApi Libraries](https://img.shields.io/badge/SerpApi-Libraries-blue)](https://serpapi.com/integrations)
 
-Scrape and parse search engine results using [SerpApi](https://serpapi.com). Get
-search results from Google, Bing, Baidu, Yandex, Yahoo, Home Depot, eBay, and
-more.
+Scrape and parse search engine results using [SerpApi](https://serpapi.com).
+Retrieve structured JSON, token-efficient Markdown for AI agents, or raw HTML
+from Google, Bing, Baidu, Yandex, Yahoo, Home Depot, eBay and more.
 
 | 🪧 Coming from `google-search-results-nodejs`? <br /> Check out the [migration document](https://github.com/serpapi/serpapi-javascript/blob/master/docs/migrating_from_google_search_results_nodejs.md) to find out how to upgrade. |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -93,8 +92,104 @@ console.log(response);
 - Works out-of-the-box with [Node.js](https://www.npmjs.com/package/serpapi) and
   [Deno](https://deno.land/x/serpapi).
 - Promises and async/await support.
-- Callback support.
+- Callbacks support.
+- JSON, HTML, and token-efficient Markdown response formats.
+- [Extract API](https://serpapi.com/extract-api) support to get any public web
+  page as structured JSON or Markdown.
 - [Examples in JavaScript/TypeScript on Node.js/Deno using ESM/CommonJS, and more](https://github.com/serpapi/serpapi-javascript/tree/master/examples).
+
+## Markdown output for AI agents
+
+Use `getMd` to get token-efficient Markdown optimized for LLMs and AI agents:
+
+```js
+import { getMd } from "serpapi";
+
+const markdown = await getMd({
+  engine: "google",
+  api_key: API_KEY,
+  q: "coffee",
+});
+```
+
+Archived results are also available as Markdown with `getMdBySearchId`.
+
+Learn more about [SerpApi Markdown output](https://serpapi.com/markdown-output).
+
+## Extract API
+
+Use `extract` to get any public web page as structured JSON with the
+[Extract API](https://serpapi.com/extract-api). `url` is required, and `engine`
+is always set to `extract`.
+
+```js
+import { config, extract } from "serpapi";
+
+config.api_key = API_KEY;
+
+const page = await extract({ url: "https://example.com/" });
+console.log(page.page_information);
+console.log(page.markdown);
+```
+
+Set `mode` to `map` to list a website's URLs, or to `crawl` to extract every
+page visited. Crawl mode consumes one search credit per extracted page.
+
+```js
+// List URLs from the page links and sitemaps
+const { urls } = await extract({
+  url: "https://books.toscrape.com/",
+  mode: "map",
+});
+
+// Extract up to 3 pages, following links 1 level deep
+const { pages } = await extract({
+  url: "https://books.toscrape.com/",
+  mode: "crawl",
+  max_pages: 3,
+  max_depth: 1,
+});
+```
+
+To extract a page found in the results, pass its URL to `extract` again.
+Settings such as `device` or `include_tags` are not carried over, so pass them
+again if needed:
+
+```js
+const page = await extract({ url: "https://books.toscrape.com/" });
+const link = page.inline_links?.[0]?.link;
+if (link) {
+  const linkedPage = await extract({ url: link });
+  console.log(linkedPage.page_information);
+}
+```
+
+To get only the Markdown, use `getMd` with the `extract` engine:
+
+```js
+const markdown = await getMd({
+  engine: "extract",
+  url: "https://example.com/",
+});
+```
+
+> **Note:** Search pages covered by a dedicated SerpApi engine (such as Google,
+> Bing, eBay, or Walmart) are redirected to that engine, and the response
+> follows that engine's JSON structure.
+
+As in the other functions, `timeout` sets how long this library waits for
+SerpApi to respond. To set the Extract API `timeout` parameter (how long SerpApi
+waits for the page), use `fetch_timeout`. It also works with `getJson`,
+`getHtml`, and `getMd`. Keep `timeout` higher than `fetch_timeout`, since the
+request to SerpApi includes fetching the page:
+
+```js
+const page = await extract({
+  url: "https://example.com/",
+  fetch_timeout: 10000, // sent to the Extract API as `timeout`
+  timeout: 60000, // request timeout of this library
+});
+```
 
 ## Configuration
 
@@ -116,7 +211,7 @@ await getJson({ engine: "google", q: "coffee" }); // uses the API key defined in
 await getJson({ engine: "google", api_key: API_KEY_2, q: "coffee" }); // API_KEY_2 will be used
 ```
 
-### Using a Proxy
+### Using a proxy
 
 > **Note:** SerpApi handles proxies on its end — you do **not** need to supply
 > your own proxy to avoid blocks or CAPTCHAs. This option is only for users who
@@ -168,7 +263,7 @@ for a manual approach:
 
 <!-- Generated by documentation.js. Update this documentation by updating the source code. -->
 
-#### Table of Contents
+#### Table of contents
 
 - [getJson](#getjson)
   - [Parameters](#parameters)
@@ -176,18 +271,30 @@ for a manual approach:
 - [getHtml](#gethtml)
   - [Parameters](#parameters-1)
   - [Examples](#examples-1)
-- [getJsonBySearchId](#getjsonbysearchid)
+- [getMd](#getmd)
   - [Parameters](#parameters-2)
   - [Examples](#examples-2)
-- [getHtmlBySearchId](#gethtmlbysearchid)
+- [getJsonBySearchId](#getjsonbysearchid)
   - [Parameters](#parameters-3)
   - [Examples](#examples-3)
-- [getAccount](#getaccount)
+- [getHtmlBySearchId](#gethtmlbysearchid)
   - [Parameters](#parameters-4)
   - [Examples](#examples-4)
-- [getLocations](#getlocations)
+- [getMdBySearchId](#getmdbysearchid)
   - [Parameters](#parameters-5)
   - [Examples](#examples-5)
+- [getAccount](#getaccount)
+  - [Parameters](#parameters-6)
+  - [Examples](#examples-6)
+- [getLocations](#getlocations)
+  - [Parameters](#parameters-7)
+  - [Examples](#examples-7)
+- [uploadImage](#uploadimage)
+  - [Parameters](#parameters-8)
+  - [Examples](#examples-8)
+- [extract](#extract)
+  - [Parameters](#parameters-9)
+  - [Examples](#examples-9)
 
 ### getJson
 
@@ -232,6 +339,31 @@ const html = await getHtml({ engine: "google", api_key: API_KEY, q: "coffee" });
 
 // callback
 getHtml({ engine: "google", api_key: API_KEY, q: "coffee" }, console.log);
+```
+
+### getMd
+
+Get a Markdown response based on search parameters.
+
+#### Parameters
+
+- `parameters`
+  **[object](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Object)**
+  search query parameters for the engine
+- `callback` **fn?** optional callback
+
+#### Examples
+
+```javascript
+// async/await
+const markdown = await getMd({
+  engine: "google",
+  api_key: API_KEY,
+  q: "coffee",
+});
+
+// callback
+getMd({ engine: "google", api_key: API_KEY, q: "coffee" }, console.log);
 ```
 
 ### getJsonBySearchId
@@ -325,6 +457,51 @@ const html = await getHtmlBySearchId(id, { api_key: API_KEY });
 getHtmlBySearchId(id, { api_key: API_KEY }, console.log);
 ```
 
+### getMdBySearchId
+
+Get a Markdown response given a search ID.
+
+- This search ID can be obtained from the `search_metadata.id` key in the
+  response.
+- Typically used together with the `async` parameter.
+- Accepts an optional callback.
+
+#### Parameters
+
+- `searchId`
+  **[string](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/String)**
+  search ID
+- `parameters`
+  **[object](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Object)**
+  (optional, default `{}`)
+
+  - `parameters.api_key`
+    **[string](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/String)?**
+    API key
+  - `parameters.timeout`
+    **[number](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Number)?**
+    timeout in milliseconds
+- `callback` **fn?** optional callback
+
+#### Examples
+
+```javascript
+const markdown = await getMd({
+  engine: "google",
+  api_key: API_KEY,
+  q: "coffee",
+});
+const idMatch = markdown.match(/^  id:\s*(.+)$/m);
+if (!idMatch) throw new Error("Search ID missing from Markdown frontmatter");
+const searchId = idMatch[1].trim();
+
+// async/await
+const archivedMarkdown = await getMdBySearchId(searchId, { api_key: API_KEY });
+
+// callback
+getMdBySearchId(searchId, { api_key: API_KEY }, console.log);
+```
+
 ### getAccount
 
 Get account information for an API key. <https://serpapi.com/account-api>
@@ -383,4 +560,67 @@ const locations = await getLocations({ limit: 3 });
 
 // callback
 getLocations({ limit: 3 }, console.log);
+```
+
+### uploadImage
+
+Upload an image for use with supported engines.
+
+#### Parameters
+
+- `parameters` **object**
+  - `parameters.image` **(Uint8Array | ArrayBuffer | string)** binary image
+    contents or file path
+  - `parameters.api_key` **string?** API key
+  - `parameters.timeout` **number?** timeout in milliseconds
+- `callback` **fn?** optional callback
+
+#### Examples
+
+```javascript
+const result = await uploadImage({
+  api_key: API_KEY,
+  image: "image.png",
+});
+console.log(result.image_id);
+```
+
+### extract
+
+Get structured JSON for any public web page using the Extract API.
+<https://serpapi.com/extract-api>
+
+- The `engine` parameter is always set to `extract`.
+- Accepts an optional callback.
+
+#### Parameters
+
+- `parameters` **object** Extract API parameters
+  - `parameters.url` **string** absolute `http` or `https` URL of the page to
+    extract
+  - `parameters.mode` **string?** `scrape` (default), `map`, or `crawl`
+  - `parameters.api_key` **string?** API key
+  - `parameters.timeout` **number?** timeout in milliseconds for the request to
+    SerpApi
+  - `parameters.fetch_timeout` **number?** Extract API `timeout` parameter, in
+    milliseconds
+- `callback` **fn?** optional callback
+
+#### Examples
+
+```javascript
+// async/await
+const json = await extract({ api_key: API_KEY, url: "https://example.com/" });
+
+// callback
+extract({ api_key: API_KEY, url: "https://example.com/" }, console.log);
+
+// crawl a website
+const { pages } = await extract({
+  api_key: API_KEY,
+  url: "https://books.toscrape.com/",
+  mode: "crawl",
+  max_pages: 3,
+  max_depth: 1,
+});
 ```

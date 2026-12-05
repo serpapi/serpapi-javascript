@@ -1,11 +1,5 @@
-import { loadSync } from "https://deno.land/std@0.170.0/dotenv/mod.ts";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  it,
-} from "https://deno.land/std@0.170.0/testing/bdd.ts";
+import { loadSync } from "@std/dotenv";
+import { afterAll, afterEach, beforeAll, describe, it } from "@std/testing/bdd";
 import {
   assert,
   assertArrayIncludes,
@@ -14,27 +8,31 @@ import {
   assertInstanceOf,
   assertRejects,
   assertStringIncludes,
-} from "https://deno.land/std@0.170.0/testing/asserts.ts";
+} from "@std/testing/asserts";
 import {
   assertSpyCallArg,
   assertSpyCalls,
   spy,
   Stub,
   stub,
-} from "https://deno.land/std@0.170.0/testing/mock.ts";
+} from "@std/testing/mock";
 import { _internals } from "../src/utils.ts";
 import {
   BaseResponse,
   config,
+  extract,
   getAccount,
   getHtml,
   getHtmlBySearchId,
   getJson,
   getJsonBySearchId,
   getLocations,
+  getMd,
+  getMdBySearchId,
   InvalidArgumentError,
   InvalidTimeoutError,
   MissingApiKeyError,
+  uploadImage,
 } from "../mod.ts";
 
 loadSync({ export: true });
@@ -179,6 +177,89 @@ describe(
     );
   },
 );
+
+describe("uploadImage", () => {
+  const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+  afterEach(() => {
+    config.api_key = null;
+  });
+
+  async function assertImageUpload(input: Uint8Array | string) {
+    const executeStub = stub(
+      _internals,
+      "uploadImage",
+      () =>
+        Promise.resolve(
+          '{"message":"Image uploaded successfully.","image_id":"abc"}',
+        ),
+    );
+    config.api_key = "test_api_key";
+    try {
+      const result = await uploadImage({ image: input });
+      assertEquals(result, {
+        message: "Image uploaded successfully.",
+        image_id: "abc",
+      });
+      assertSpyCalls(executeStub, 1);
+    } finally {
+      executeStub.restore();
+    }
+  }
+
+  it("with no api_key", () => {
+    assertRejects(
+      async () => await uploadImage({ image, api_key: "" }),
+      MissingApiKeyError,
+    );
+  });
+
+  it("with invalid timeout", () => {
+    config.api_key = "test_api_key";
+    assertRejects(
+      async () => await uploadImage({ image, timeout: 0 }),
+      InvalidTimeoutError,
+    );
+  });
+
+  it("with no image", () => {
+    assertRejects(
+      // @ts-expect-error Test runtime validation for JavaScript callers.
+      async () => await uploadImage({ api_key: "test_api_key" }),
+      InvalidArgumentError,
+    );
+  });
+
+  it("accepts image bytes", async () => {
+    await assertImageUpload(image);
+  });
+
+  it("accepts an image file path", async () => {
+    const imagePath = await Deno.makeTempFile({ suffix: ".png" });
+    await Deno.writeFile(imagePath, image);
+    try {
+      await assertImageUpload(imagePath);
+    } finally {
+      await Deno.remove(imagePath);
+    }
+  });
+
+  it("rejects upon error response", async () => {
+    const apiError = '{"error":"Invalid image"}';
+    const executeStub = stub(
+      _internals,
+      "uploadImage",
+      () => Promise.reject(apiError),
+    );
+    config.api_key = "test_api_key";
+    try {
+      const error = await uploadImage({ image }).catch((error) => error);
+      assertEquals(error, apiError);
+    } finally {
+      executeStub.restore();
+    }
+  });
+});
 
 describe(
   "getLocations",
@@ -587,6 +668,353 @@ describe(
         engine: "google",
         output: "html",
         q: "Paris",
+      });
+    });
+  },
+);
+
+describe(
+  "getMd",
+  {
+    sanitizeOps: false,
+    sanitizeResources: false,
+  },
+  () => {
+    let urlStub: Stub;
+
+    beforeAll(() => {
+      urlStub = stub(_internals, "getHostnameAndPort", () => BASE_OPTIONS);
+    });
+
+    afterEach(() => {
+      config.api_key = null;
+    });
+
+    afterAll(() => {
+      urlStub.restore();
+    });
+
+    it("with no api_key", () => {
+      assertRejects(
+        async () => await getMd({ engine: "google", q: "Paris" }),
+        MissingApiKeyError,
+      );
+      assertRejects(
+        async () => await getMd("google", { q: "Paris" }),
+        MissingApiKeyError,
+      );
+      assertRejects(
+        // @ts-ignore testing invalid usage
+        async () => await getMd({}),
+        MissingApiKeyError,
+      );
+    });
+
+    it("with invalid arguments", () => {
+      assertRejects(
+        // @ts-ignore testing invalid usage
+        async () => await getMd("google"),
+        InvalidArgumentError,
+      );
+      assertRejects(
+        // @ts-ignore testing invalid usage
+        async () => await getMd(),
+        InvalidArgumentError,
+      );
+    });
+
+    it("with invalid timeout", () => {
+      config.api_key = "test_api_key";
+      assertRejects(
+        async () => await getMd({ engine: "google", q: "Paris", timeout: 0 }),
+        InvalidTimeoutError,
+      );
+      assertRejects(
+        async () => await getMd({ engine: "google", q: "Paris", timeout: -10 }),
+        InvalidTimeoutError,
+      );
+      assertRejects(
+        async () => await getMd("google", { q: "Paris", timeout: 0 }),
+        InvalidTimeoutError,
+      );
+      assertRejects(
+        async () => await getMd("google", { q: "Paris", timeout: -10 }),
+        InvalidTimeoutError,
+      );
+    });
+
+    it(
+      "async/await",
+      {
+        ignore: !HAS_API_KEY,
+      },
+      async () => {
+        const markdown = await getMd({
+          engine: "google",
+          q: "Paris",
+          api_key: SERPAPI_TEST_KEY,
+          timeout: 10000,
+        });
+        assert(markdown.startsWith("---"));
+      },
+    );
+
+    it("returns Markdown with async/await and callbacks", async () => {
+      const markdownResponse = "---\n## Organic Results\n";
+      const executeStub = stub(
+        _internals,
+        "execute",
+        () => Promise.resolve(markdownResponse),
+      );
+      config.api_key = "test_api_key";
+
+      try {
+        const markdown = await getMd({
+          engine: "google",
+          q: "Paris",
+          output: "json",
+        });
+        assertEquals(markdown, markdownResponse);
+
+        const markdownFromOldApi = await getMd("google", { q: "Paris" });
+        assertEquals(markdownFromOldApi, markdownResponse);
+
+        const markdownFromCallback = await new Promise<string>((done) => {
+          getMd({ engine: "google", q: "Paris" }, done);
+        });
+        assertEquals(markdownFromCallback, markdownResponse);
+
+        const markdownFromOldApiCallback = await new Promise<string>((done) => {
+          getMd("google", { q: "Paris" }, done);
+        });
+        assertEquals(markdownFromOldApiCallback, markdownResponse);
+      } finally {
+        executeStub.restore();
+      }
+
+      assertSpyCalls(executeStub, 4);
+      assertSpyCallArg(executeStub, 0, 0, "/search");
+      assertSpyCallArg(executeStub, 0, 1, {
+        api_key: "test_api_key",
+        engine: "google",
+        output: "md",
+        q: "Paris",
+      });
+    });
+  },
+);
+
+describe(
+  "extract",
+  {
+    sanitizeOps: false,
+    sanitizeResources: false,
+  },
+  () => {
+    let urlStub: Stub;
+
+    beforeAll(() => {
+      urlStub = stub(_internals, "getHostnameAndPort", () => BASE_OPTIONS);
+    });
+
+    afterEach(() => {
+      config.api_key = null;
+    });
+
+    afterAll(() => {
+      urlStub.restore();
+    });
+
+    it("with no api_key", async () => {
+      await assertRejects(
+        async () => await extract({ url: "https://example.com/" }),
+        MissingApiKeyError,
+      );
+    });
+
+    it("with no url", async () => {
+      config.api_key = "test_api_key";
+      await assertRejects(
+        // @ts-expect-error Test runtime validation for JavaScript callers.
+        async () => await extract(),
+        InvalidArgumentError,
+      );
+      await assertRejects(
+        // @ts-expect-error Test runtime validation for JavaScript callers.
+        async () => await extract({ mode: "map" }),
+        InvalidArgumentError,
+      );
+      await assertRejects(
+        async () => await extract({ url: "" }),
+        InvalidArgumentError,
+      );
+      await assertRejects(
+        // @ts-expect-error Test runtime validation for JavaScript callers.
+        async () => await extract("https://example.com/"),
+        InvalidArgumentError,
+      );
+    });
+
+    it("with invalid timeout", async () => {
+      config.api_key = "test_api_key";
+      await assertRejects(
+        async () => await extract({ url: "https://example.com/", timeout: 0 }),
+        InvalidTimeoutError,
+      );
+    });
+
+    it(
+      "async/await",
+      {
+        ignore: !HAS_API_KEY,
+      },
+      async () => {
+        const json = await extract({
+          url: "https://example.com/",
+          api_key: SERPAPI_TEST_KEY,
+          timeout: 10000,
+          fetch_timeout: 5000,
+        });
+        assertEquals(json.search_parameters.engine, "extract");
+        assertEquals(json.search_parameters.timeout, "5000");
+        assertExists(json.page_information);
+      },
+    );
+
+    it("sends Extract API parameters with the extract engine", async () => {
+      const jsonResponse = '{"markdown":"# Example Domain"}';
+      const executeStub = stub(
+        _internals,
+        "execute",
+        () => Promise.resolve(jsonResponse),
+      );
+      config.api_key = "test_api_key";
+
+      try {
+        const json = await extract({
+          engine: "google",
+          url: "https://books.toscrape.com/",
+          mode: "crawl",
+          max_pages: 3,
+          max_depth: 1,
+          output: "md",
+        });
+        assertEquals(json, { markdown: "# Example Domain" });
+
+        const jsonFromCallback = await new Promise<BaseResponse>((done) => {
+          extract({ url: "https://example.com/" }, done);
+        });
+        assertEquals(jsonFromCallback, { markdown: "# Example Domain" });
+      } finally {
+        executeStub.restore();
+      }
+
+      assertSpyCalls(executeStub, 2);
+      assertSpyCallArg(executeStub, 0, 0, "/search");
+      assertSpyCallArg(executeStub, 0, 1, {
+        api_key: "test_api_key",
+        engine: "extract",
+        max_depth: 1,
+        max_pages: 3,
+        mode: "crawl",
+        output: "json",
+        url: "https://books.toscrape.com/",
+      });
+      assertSpyCallArg(executeStub, 1, 1, {
+        api_key: "test_api_key",
+        engine: "extract",
+        output: "json",
+        url: "https://example.com/",
+      });
+    });
+
+    it("uses timeout for the request and passes fetch_timeout", async () => {
+      const executeStub = stub(
+        _internals,
+        "execute",
+        () => Promise.resolve("{}"),
+      );
+      config.api_key = "test_api_key";
+
+      try {
+        await extract({
+          url: "https://example.com/",
+          timeout: 90000,
+          fetch_timeout: 5000,
+        });
+      } finally {
+        executeStub.restore();
+      }
+
+      assertSpyCallArg(executeStub, 0, 1, {
+        api_key: "test_api_key",
+        engine: "extract",
+        fetch_timeout: 5000,
+        output: "json",
+        timeout: 90000,
+        url: "https://example.com/",
+      });
+      assertSpyCallArg(executeStub, 0, 2, 90000);
+    });
+  },
+);
+
+describe(
+  "getMdBySearchId",
+  {
+    sanitizeOps: false,
+    sanitizeResources: false,
+  },
+  () => {
+    afterEach(() => {
+      config.api_key = null;
+    });
+
+    it(
+      "async/await",
+      {
+        ignore: !HAS_API_KEY,
+      },
+      async () => {
+        const response = await getJson({
+          engine: "google",
+          api_key: SERPAPI_TEST_KEY,
+          q: "Paris",
+        });
+        const markdown = await getMdBySearchId(response.search_metadata.id, {
+          api_key: SERPAPI_TEST_KEY,
+          timeout: 10000,
+        });
+        assert(markdown.startsWith("---"));
+      },
+    );
+
+    it("returns archived Markdown with async/await and callbacks", async () => {
+      const markdownResponse = "---\n## Organic Results\n";
+      const executeStub = stub(
+        _internals,
+        "execute",
+        () => Promise.resolve(markdownResponse),
+      );
+      config.api_key = "test_api_key";
+
+      try {
+        const markdown = await getMdBySearchId("search-id");
+        assertEquals(markdown, markdownResponse);
+
+        const markdownFromCallback = await new Promise<string>((done) => {
+          getMdBySearchId("search-id", {}, done);
+        });
+        assertEquals(markdownFromCallback, markdownResponse);
+      } finally {
+        executeStub.restore();
+      }
+
+      assertSpyCalls(executeStub, 2);
+      assertSpyCallArg(executeStub, 0, 0, "/searches/search-id");
+      assertSpyCallArg(executeStub, 0, 1, {
+        api_key: "test_api_key",
+        output: "md",
       });
     });
   },
